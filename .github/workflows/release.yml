@@ -66,7 +66,8 @@ jobs:
       # The trusted publisher may only stage: the version goes public when a maintainer approves it
       # with 2FA (npm stage approve, or Staged Packages on npmjs.com). CI can't approve.
       - run: npm stage publish ./dist --access public --provenance
-      # A draft, published by hand once the staged version is approved on npm.
+      # A draft, published by hand once the staged version is approved on npm. Publishing it
+      # starts github-packages.yml.
       - name: GitHub release (draft)
         env:
           GH_TOKEN: ${{ github.token }}

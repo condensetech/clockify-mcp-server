@@ -37,7 +37,10 @@ merge commit, so the commit keeps the tag you gave it on the branch.
 
 6. Approve on npm: `npm stage list`, `npm stage view <id>`, `npm stage approve <id>`.
 7. Publish the draft GitHub release, after npm, so it never announces a version nobody can
-   install.
+   install. Publishing it also publishes the version to GitHub Packages, for the team
+   machines whose `.npmrc` sends `@condensetech` there. That copy is public at once, so the
+   workflow refuses a version npm hasn't made public yet. If it fails, fix the cause and
+   rerun it, or run it for any tag: `gh workflow run github-packages.yml -f tag=vX.Y.Z`.
 
 ## What counts as breaking
 
