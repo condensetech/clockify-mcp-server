@@ -1,0 +1,52 @@
+name: GitHub Packages
+
+# A copy of each npm release on GitHub Packages, for machines whose .npmrc maps @condensetech
+# to npm.pkg.github.com (the team's, for other internal packages): npm has no fallback, so
+# there npx finds the server only if it's published here too. npm stays the main registry.
+#
+# Runs when a maintainer publishes the draft GitHub release, which RELEASING.md puts after the
+# npm approval: GitHub Packages has no staging, so publishing here makes a version public.
+on:
+  release:
+    types: [published]
+  # Backfill an earlier release: gh workflow run github-packages.yml -f tag=vX.Y.Z
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, e.g. v1.0.2
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      # The tagged commit, as on npm.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      # Writes an .npmrc mapping @condensetech to GitHub Packages, authenticated by NODE_AUTH_TOKEN.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: "@condensetech"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run build
+      - name: Same version as the tag, and already public on npm
+        run: |
+          version=$(node -p 'require("./dist/package.json").version')
+          [ "v$version" = "$TAG" ] || { echo "dist/ is $version, the tag is $TAG"; exit 1; }
+          npm view "@condensetech/clockify-mcp-server@$version" version \
+            --@condensetech:registry=https://registry.npmjs.org | grep -qx "$version" \
+            || { echo "$version isn't public on npm yet: approve it there first"; exit 1; }
+      - run: npm publish ./dist
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
