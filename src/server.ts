@@ -40,6 +40,27 @@ const NewTimeEntry = z.object({
   billable: z.boolean().optional().describe("Omit to use the project default"),
 });
 
+const TimeEntryChange = NewTimeEntry.partial().extend({
+  id: z.string().describe("Time entry id from list_time_entries or log_time"),
+  billable: z.boolean().optional().describe("Omit to keep the entry's value"),
+});
+
+const UpdateTimeEntriesOutput = z.object({
+  updated: z.array(
+    z.object({
+      id: z.string(),
+      project: z.string().nullable(),
+      client: z.string().nullable(),
+      date: z.string(),
+      start: z.string(),
+      end: z.string().nullable(),
+      hours: z.number().nullable(),
+    }),
+  ),
+  failed: z.array(TimeEntryChange.extend({ error: z.string() })),
+});
+type UpdateTimeEntriesOutput = z.infer<typeof UpdateTimeEntriesOutput>;
+
 const LogTimeOutput = z.object({
   created: z.array(
     z.object({
@@ -83,7 +104,8 @@ type DeleteTimeEntriesOutput = z.infer<typeof DeleteTimeEntriesOutput>;
 
 export function createServer(settings: ClockifySettings) {
   const server = new McpServer({ name: "clockify", version });
-  const { projects, logTime, timeEntries, deleteTimeEntries } = clockify(settings);
+  const { projects, logTime, updateTimeEntries, timeEntries, deleteTimeEntries } =
+    clockify(settings);
 
   server.registerTool(
     "list_projects",
@@ -163,7 +185,7 @@ export function createServer(settings: ClockifySettings) {
     "list_time_entries",
     {
       title: "List time entries",
-      description: `List the user's Clockify time entries whose entry date falls between two dates (inclusive), ${IN_PROFILE_TIME_ZONE}. Returns entry ids for delete_time_entries.`,
+      description: `List the user's Clockify time entries whose entry date falls between two dates (inclusive), ${IN_PROFILE_TIME_ZONE}. Returns entry ids for update_time_entries and delete_time_entries.`,
       inputSchema: z.object({
         from: Day("First entry date"),
         to: Day("Last entry date, inclusive"),
@@ -193,6 +215,46 @@ export function createServer(settings: ClockifySettings) {
           )
           .join("\n") || "No entries.";
       return ok<ListTimeEntriesOutput>(`${text}\n${total}h total`, { entries, totalHours: total });
+    },
+  );
+
+  server.registerTool(
+    "update_time_entries",
+    {
+      title: "Update time entries",
+      description:
+        "Change existing Clockify time entries by id, from list_time_entries or log_time. Pass only the fields that change, and the rest stay as they are. " +
+        `A new project without a task drops the entry's task. Dates and times are ${IN_PROFILE_TIME_ZONE}.`,
+      inputSchema: z.object({ entries: z.array(TimeEntryChange).min(1) }),
+      outputSchema: UpdateTimeEntriesOutput,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ entries }) => {
+      const updated: UpdateTimeEntriesOutput["updated"] = [];
+      const failed: UpdateTimeEntriesOutput["failed"] = [];
+      const lines: string[] = [];
+      for (const u of await updateTimeEntries(entries)) {
+        if ("error" in u) {
+          failed.push({ ...u.change, error: u.error });
+          lines.push(`FAILED ${u.change.id}: ${u.error}`);
+          continue;
+        }
+        updated.push(u);
+        const weekday = Temporal.PlainDate.from(u.date).toLocaleString("en-US", {
+          weekday: "short",
+        });
+        const what = u.project ? projectLabel(u.project, u.client) : "no project";
+        lines.push(
+          `${what} — ${weekday} ${u.date} ${u.start}–${u.end ?? "running"} (${u.hours ?? "?"}h) [${u.id}]`,
+        );
+      }
+      lines.push(`${updated.length} updated, ${failed.length} failed`);
+      return ok<UpdateTimeEntriesOutput>(lines.join("\n"), { updated, failed });
     },
   );
 

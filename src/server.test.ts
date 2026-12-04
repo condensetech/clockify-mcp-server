@@ -68,9 +68,16 @@ function clockify(method: string, path: string, query: URLSearchParams, body: un
       ? new Response("Time entry with ID missing doesn't belong to Workspace", { status: 400 })
       : json(ids.map((id) => ({ id })));
   }
-  const del = path.match(/^\/workspaces\/ws1\/time-entries\/(\w+)$/);
-  if (method === "DELETE" && del)
-    return del[1] === "missing"
+  const one = path.match(/^\/workspaces\/ws1\/time-entries\/(\w+)$/);
+  const found = one && timeEntries.find((e) => (e as { id: string }).id === one[1]);
+  if (method === "GET" && one)
+    return found && query.get("hydrated") === "true"
+      ? json(found)
+      : new Response("not found", { status: 404 });
+  if (method === "PUT" && one)
+    return found ? json({ id: one[1] }) : new Response("not found", { status: 404 });
+  if (method === "DELETE" && one)
+    return one[1] === "missing"
       ? new Response("not found", { status: 404 })
       : new Response(null, { status: 204 });
   return new Response(`unexpected ${method} ${path}`, { status: 500 });
@@ -337,6 +344,119 @@ test("list_time_entries names each entry's project with its client, and its task
 test("list_time_entries says so when there is nothing", async () => {
   const r = await call("list_time_entries", { from: "2026-08-18", to: "2026-08-18" });
   expect(text(r)).toBe("No entries.\n0h total");
+});
+
+const stored = (id: string, start: string, end: string | null, extra: object = {}) => ({
+  ...entry(id, start, end),
+  projectId: "p1",
+  task: { name: "Design" },
+  taskId: "t1",
+  description: "old",
+  billable: true,
+  tagIds: ["tag1"],
+  customFieldValues: [{ customFieldId: "cf1", timeEntryId: id, value: "PO-7", name: "PO" }],
+  type: "REGULAR",
+  ...extra,
+});
+const puts = () =>
+  calls.filter((c) => c.method === "PUT").map((c) => [c.path.split("/").pop(), c.body]);
+
+test("update_time_entries sends each entry back whole, with only the given fields changed", async () => {
+  timeEntries = [
+    stored("e1", "2026-08-18T07:00:00Z", "2026-08-18T08:00:00Z"),
+    stored("e2", "2026-08-18T21:00:00Z", "2026-08-18T23:00:00Z"),
+    stored("e3", "2026-08-18T09:00:00Z", null),
+  ];
+  const r = await call("update_time_entries", {
+    entries: [
+      { id: "e1", description: "new" },
+      { id: "e2", date: "2026-08-20", end: "01:30" },
+      { id: "e3", start: "11:30" },
+      { id: "e1", start: "10:30" },
+      { id: "e1", date: "2026-08-19" },
+      { id: "missing", billable: false },
+    ],
+  });
+
+  expect(r.isError).toBeFalsy();
+  const kept = {
+    billable: true,
+    description: "old",
+    projectId: "p1",
+    taskId: "t1",
+    tagIds: ["tag1"],
+    customFields: [{ customFieldId: "cf1", value: "PO-7" }],
+    type: "REGULAR",
+  };
+  expect(puts()).toEqual([
+    [
+      "e1",
+      { ...kept, start: "2026-08-18T07:00:00Z", end: "2026-08-18T08:00:00Z", description: "new" },
+    ],
+    ["e2", { ...kept, start: "2026-08-20T21:00:00Z", end: "2026-08-20T23:30:00Z" }],
+    ["e1", { ...kept, start: "2026-08-19T07:00:00Z", end: "2026-08-19T08:00:00Z" }],
+  ]);
+  expect(r.structuredContent).toMatchObject({
+    updated: [
+      {
+        id: "e1",
+        project: "Acme",
+        client: null,
+        date: "2026-08-18",
+        start: "09:00",
+        end: "10:00",
+        hours: 1,
+      },
+      { id: "e2", date: "2026-08-20", start: "23:00", end: "01:30", hours: 2.5 },
+      { id: "e1", date: "2026-08-19", start: "09:00", end: "10:00", hours: 1 },
+    ],
+    failed: [
+      { id: "e3", start: "11:30", error: expect.stringContaining("running time entry") },
+      { id: "e1", start: "10:30", error: expect.stringContaining("pass end") },
+      { id: "missing", billable: false, error: expect.stringContaining("404") },
+    ],
+  });
+  expect(text(r)).toContain("Acme — Tue 2026-08-18 09:00–10:00 (1h) [e1]");
+  expect(text(r)).toContain("FAILED missing:");
+  expect(text(r)).toEndWith("3 updated, 3 failed");
+});
+
+test("update_time_entries resolves a new project and task the way log_time does", async () => {
+  timeEntries = [
+    stored("e1", "2026-08-18T07:00:00Z", "2026-08-18T08:00:00Z"),
+    stored("e2", "2026-08-18T08:00:00Z", "2026-08-18T09:00:00Z", { task: null, taskId: null }),
+    stored("e3", "2026-08-18T09:00:00Z", "2026-08-18T10:00:00Z", {
+      project: null,
+      projectId: null,
+    }),
+  ];
+  const r = await call("update_time_entries", {
+    entries: [
+      { id: "e1", project: "sales", client: "evil" },
+      { id: "e2", task: "design" },
+      { id: "e3", task: "design" },
+      { id: "e1", client: "evil" },
+    ],
+  });
+
+  const moves = puts().map(([id, body]) => {
+    const { projectId, taskId } = body as { projectId?: string; taskId?: string };
+    return [id, projectId, taskId];
+  });
+  expect(moves).toEqual([
+    ["e1", "p4", undefined],
+    ["e2", "p1", "t1"],
+  ]);
+  expect(r.structuredContent).toMatchObject({
+    updated: [
+      { id: "e1", project: "Sales", client: "Evil Inc" },
+      { id: "e2", project: "Acme" },
+    ],
+    failed: [
+      { id: "e3", error: expect.stringContaining("no project") },
+      { id: "e1", error: expect.stringContaining("pass project") },
+    ],
+  });
 });
 
 const deletes = () =>

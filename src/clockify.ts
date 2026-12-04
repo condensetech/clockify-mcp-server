@@ -21,6 +21,15 @@ type HydratedEntry = {
   timeInterval: { start: string; end: string | null };
 };
 
+type StoredEntry = HydratedEntry & {
+  projectId?: string | null;
+  taskId?: string | null;
+  tagIds?: string[] | null;
+  billable: boolean;
+  customFieldValues?: { customFieldId: string; value: unknown }[] | null;
+  type?: string;
+};
+
 type NewTimeEntry = {
   project: string;
   client?: string;
@@ -31,6 +40,20 @@ type NewTimeEntry = {
   description?: string;
   billable?: boolean;
 };
+
+type TimeEntryChange = Partial<NewTimeEntry> & { id: string };
+
+type UpdatedTime =
+  | {
+      id: string;
+      project: string | null;
+      client: string | null;
+      date: string;
+      start: string;
+      end: string | null;
+      hours: number | null;
+    }
+  | { change: TimeEntryChange; error: string };
 
 type LoggedTime =
   | { entry: NewTimeEntry; id: string; project: string; client: string | null; hours: number }
@@ -169,6 +192,86 @@ export function clockify({
     return outcomes;
   }
 
+  async function updateTimeEntries(changes: TimeEntryChange[]): Promise<UpdatedTime[]> {
+    const u = await user();
+    const tz = timeZone(u);
+    const outcomes: UpdatedTime[] = [];
+    for (const change of changes) {
+      try {
+        const path = `/workspaces/${u.activeWorkspace}/time-entries/${encodeURIComponent(change.id)}`;
+        const e = await api<StoredEntry>(`${path}?hydrated=true`);
+        if (change.client && !change.project)
+          throw new Error("A client alone does not change the entry: pass project too.");
+        const project = change.project ? await resolveProject(change.project, change.client) : null;
+        const projectId = project?.id ?? e.projectId ?? undefined;
+        // A task belongs to one project, so moving the entry drops the task it had.
+        let taskId = project && project.id !== e.projectId ? undefined : (e.taskId ?? undefined);
+        if (change.task) {
+          if (!projectId)
+            throw new Error(
+              `The entry has no project, so task "${change.task}" needs one: pass project.`,
+            );
+          taskId = pick("task", change.task, await tasks(projectId)).id;
+        }
+        let { start, end } = e.timeInterval;
+        if (change.date || change.start || change.end) {
+          const was = utcToProfileTime(start, tz);
+          const date = change.date ?? was.date;
+          if (change.end) {
+            ({ start, end } = interval(date, change.start ?? was.time, change.end, tz));
+          } else {
+            if (!end)
+              throw new Error(
+                "This is a running time entry with no end: pass end to change its times.",
+              );
+            // Without a new end, the entry keeps its end time, moved by as many days as its date.
+            const days = Temporal.PlainDate.from(was.date).until(date).days;
+            const moved = (iso: string) =>
+              isoZ(Temporal.Instant.from(iso).toZonedDateTimeISO(tz).add({ days }).toInstant());
+            start = change.start
+              ? isoZ(profileTimeToUtc(`${date}T${change.start}`, tz))
+              : moved(start);
+            end = moved(end);
+            if (Temporal.Instant.compare(start, end) >= 0)
+              throw new Error(
+                `The new start is not before the entry's end (${utcToProfileTime(end, tz).time}): pass end too.`,
+              );
+          }
+        }
+        // Clockify's PUT replaces the whole entry: a field left out goes back to its default.
+        await api(path, {
+          method: "PUT",
+          body: JSON.stringify({
+            start,
+            end: end ?? undefined,
+            billable: change.billable ?? e.billable,
+            description: change.description ?? e.description,
+            projectId,
+            taskId,
+            tagIds: e.tagIds ?? undefined,
+            customFields: e.customFieldValues?.length
+              ? e.customFieldValues.map(({ customFieldId, value }) => ({ customFieldId, value }))
+              : undefined,
+            type: e.type,
+          }),
+        });
+        const s = utcToProfileTime(start, tz);
+        outcomes.push({
+          id: e.id,
+          project: project?.name ?? e.project?.name ?? null,
+          client: (project ? project.clientName : e.project?.clientName) || null,
+          date: s.date,
+          start: s.time,
+          end: end ? utcToProfileTime(end, tz).time : null,
+          hours: end ? hoursBetween(start, end) : null,
+        });
+      } catch (err) {
+        outcomes.push({ change, error: message(err) });
+      }
+    }
+    return outcomes;
+  }
+
   async function timeEntries(from: string, to: string) {
     const u = await user();
     const tz = timeZone(u);
@@ -230,6 +333,7 @@ export function clockify({
     projects,
     timeEntries,
     logTime,
+    updateTimeEntries,
     deleteTimeEntries,
   };
 }

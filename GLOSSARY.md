@@ -1,6 +1,6 @@
 # Clockify MCP
 
-A server that lets a user create, list and delete their Clockify time entries by asking an agent.
+A server that lets a user create, list, change and delete their Clockify time entries by asking an agent.
 The language is Clockify's own ([Clockify glossary](https://clockify.me/help/getting-started/clockify-glossary));
 this file only picks between synonyms and fills in where Clockify says nothing.
 
