@@ -42,7 +42,17 @@ const NewTimeEntry = z.object({
 
 const TimeEntryChange = NewTimeEntry.partial().extend({
   id: z.string().describe("Time entry id from list_time_entries or log_time"),
+  project: NewTimeEntry.shape.project.min(1).optional(),
+  task: NewTimeEntry.shape.task
+    .unwrap()
+    .min(1)
+    .optional()
+    .describe(NewTimeEntry.shape.task.description ?? ""),
   billable: z.boolean().optional().describe("Omit to keep the entry's value"),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe("Pass true only after the user confirms an entry longer than 12 hours"),
 });
 
 const UpdateTimeEntriesOutput = z.object({

@@ -41,7 +41,10 @@ type NewTimeEntry = {
   billable?: boolean;
 };
 
-type TimeEntryChange = Partial<NewTimeEntry> & { id: string };
+type TimeEntryChange = Partial<NewTimeEntry> & { id: string; confirm?: boolean };
+
+// One activity a person logs; anything longer is more likely a mistake than a day's work.
+const MAX_HOURS_UNCONFIRMED = 12;
 
 type UpdatedTime =
   | {
@@ -198,10 +201,10 @@ export function clockify({
     const outcomes: UpdatedTime[] = [];
     for (const change of changes) {
       try {
-        const path = `/workspaces/${u.activeWorkspace}/time-entries/${encodeURIComponent(change.id)}`;
-        const e = await api<StoredEntry>(`${path}?hydrated=true`);
         if (change.client && !change.project)
           throw new Error("A client alone does not change the entry: pass project too.");
+        const path = `/workspaces/${u.activeWorkspace}/time-entries/${encodeURIComponent(change.id)}`;
+        const e = await api<StoredEntry>(`${path}?hydrated=true`);
         const project = change.project ? await resolveProject(change.project, change.client) : null;
         const projectId = project?.id ?? e.projectId ?? undefined;
         // A task belongs to one project, so moving the entry drops the task it had.
@@ -237,6 +240,11 @@ export function clockify({
                 `The new start is not before the entry's end (${utcToProfileTime(end, tz).time}): pass end too.`,
               );
           }
+          const hours = end ? hoursBetween(start, end) : 0;
+          if (hours > MAX_HOURS_UNCONFIRMED && !change.confirm)
+            throw new Error(
+              `The entry would last ${hours}h. Ask the user; if they confirm, pass confirm: true.`,
+            );
         }
         // Clockify's PUT replaces the whole entry: a field left out goes back to its default.
         await api(path, {

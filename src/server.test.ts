@@ -429,6 +429,12 @@ test("update_time_entries resolves a new project and task the way log_time does"
       project: null,
       projectId: null,
     }),
+    stored("e5", "2026-08-18T10:00:00Z", "2026-08-18T11:00:00Z", {
+      project: { name: "Evil Corp", clientName: "Evil Inc" },
+      projectId: "p2",
+      task: null,
+      taskId: null,
+    }),
   ];
   const r = await call("update_time_entries", {
     entries: [
@@ -436,6 +442,9 @@ test("update_time_entries resolves a new project and task the way log_time does"
       { id: "e2", task: "design" },
       { id: "e3", task: "design" },
       { id: "e1", client: "evil" },
+      { id: "missing", client: "evil" },
+      { id: "e1", project: "acme", description: "x" },
+      { id: "e5", project: "acme", task: "design" },
     ],
   });
 
@@ -446,17 +455,88 @@ test("update_time_entries resolves a new project and task the way log_time does"
   expect(moves).toEqual([
     ["e1", "p4", undefined],
     ["e2", "p1", "t1"],
+    ["e1", "p1", "t1"],
+    ["e5", "p1", "t1"],
   ]);
   expect(r.structuredContent).toMatchObject({
     updated: [
       { id: "e1", project: "Sales", client: "Evil Inc" },
       { id: "e2", project: "Acme" },
+      { id: "e1", project: "Acme" },
+      { id: "e5", project: "Acme", client: null },
     ],
     failed: [
       { id: "e3", error: expect.stringContaining("no project") },
       { id: "e1", error: expect.stringContaining("pass project") },
+      { id: "missing", error: expect.stringContaining("pass project") },
     ],
   });
+});
+
+test("update_time_entries changes billable and start, and keeps the clock time across a DST change", async () => {
+  timeEntries = [
+    stored("e1", "2026-08-18T07:00:00Z", "2026-08-18T08:00:00Z"),
+    stored("e4", "2026-10-24T07:00:00Z", "2026-10-24T08:00:00Z"),
+  ];
+  const r = await call("update_time_entries", {
+    entries: [
+      { id: "e1", billable: false },
+      { id: "e1", start: "08:30" },
+      { id: "e4", date: "2026-10-26" },
+    ],
+  });
+  const sent = puts().map(([id, body]) => {
+    const { start, end, billable } = body as { start: string; end: string; billable: boolean };
+    return [id, start, end, billable];
+  });
+  expect(sent).toEqual([
+    ["e1", "2026-08-18T07:00:00Z", "2026-08-18T08:00:00Z", false],
+    ["e1", "2026-08-18T06:30:00Z", "2026-08-18T08:00:00Z", true],
+    ["e4", "2026-10-26T08:00:00Z", "2026-10-26T09:00:00Z", true],
+  ]);
+  expect(r.structuredContent).toMatchObject({
+    updated: [{}, { hours: 1.5 }, { date: "2026-10-26", start: "09:00", end: "10:00" }],
+  });
+});
+
+test("update_time_entries leaves a running time entry running", async () => {
+  timeEntries = [
+    stored("e3", "2026-08-18T09:00:00Z", null, {
+      project: null,
+      projectId: null,
+      task: null,
+      taskId: null,
+    }),
+  ];
+  const r = await call("update_time_entries", { entries: [{ id: "e3", description: "new" }] });
+  expect(puts()).toHaveLength(1);
+  expect(puts()[0][1]).not.toHaveProperty("end");
+  expect(text(r)).toContain("no project — Tue 2026-08-18 11:00–running (?h) [e3]");
+});
+
+test("update_time_entries asks before saving an entry longer than 12 hours", async () => {
+  timeEntries = [stored("e1", "2026-08-18T21:00:00Z", "2026-08-18T23:00:00Z")];
+  const asked = await call("update_time_entries", { entries: [{ id: "e1", start: "00:30" }] });
+  expect(asked.structuredContent).toMatchObject({
+    updated: [],
+    failed: [{ id: "e1", error: expect.stringContaining("confirm: true") }],
+  });
+  expect(puts()).toHaveLength(0);
+
+  const confirmed = await call("update_time_entries", {
+    entries: [{ id: "e1", start: "00:30", confirm: true }],
+  });
+  expect(confirmed.structuredContent).toMatchObject({ updated: [{ id: "e1", hours: 24.5 }] });
+  expect(puts()).toHaveLength(1);
+});
+
+test.each([
+  ["an empty project", { project: "" }],
+  ["an empty task", { task: "" }],
+])("update_time_entries rejects %s before calling Clockify", async (_, bad) => {
+  const r = await call("update_time_entries", { entries: [{ id: "e1", ...bad }] });
+  expect(r.isError).toBe(true);
+  expect(calls).toHaveLength(0);
 });
 
 const deletes = () =>
