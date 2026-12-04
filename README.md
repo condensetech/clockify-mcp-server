@@ -18,6 +18,7 @@ moment.
 | `list_projects`       | Active projects you can log time to                                                                                            |
 | `log_time`            | Create entries in bulk, project by **name** (and client if names repeat), `date` + `start`/`end` in your **profile time zone** |
 | `list_time_entries`   | Your time entries between two dates                                                                                            |
+| `update_time_entries` | Change entries by id; only the fields you pass change                                                                          |
 | `delete_time_entries` | Delete entries                                                                                                                 |
 
 **Times are in your Clockify profile time zone**. You say `09:00`, the server reads
