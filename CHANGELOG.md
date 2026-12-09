@@ -4,6 +4,18 @@ Versions follow [semver](https://semver.org). Adopters run `@1`, so a new major 
 only release that doesn't reach them on its own. It's kept for what the agent can't adapt
 to: see [what counts as breaking](RELEASING.md#what-counts-as-breaking).
 
+## [1.1.0](https://github.com/condensetech/clockify-mcp-server/compare/v1.0.2...v1.1.0) (2026-12-09)
+
+### Features
+
+- update_time_entries, to change an entry without deleting it ([ea89507](https://github.com/condensetech/clockify-mcp-server/commit/ea8950724784b4883098090f85a293df877164f8))
+
+### Bug Fixes
+
+- bundle only the version from package.json ([f46ad7d](https://github.com/condensetech/clockify-mcp-server/commit/f46ad7dce8a891229590fc2f6586ba1427947409))
+- preserve the original start when updating only the end time ([2ce4e9e](https://github.com/condensetech/clockify-mcp-server/commit/2ce4e9eaaff30ad005eb5b013c31669018a66de0))
+- update_time_entries asks before saving an entry longer than 12 hours, and rejects empty names ([c5f0fac](https://github.com/condensetech/clockify-mcp-server/commit/c5f0faccced98c8ea1cfd1d2c05134799e0d8940))
+
 ## [1.0.2](https://github.com/condensetech/clockify-mcp-server/compare/v1.0.1...v1.0.2) (2026-11-11)
 
 Back to a minified bundle, reverting 1.0.1. Unminified, the bundle doubled to 985 kB
