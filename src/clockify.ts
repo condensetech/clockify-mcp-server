@@ -221,7 +221,20 @@ export function clockify({
           const was = utcToProfileTime(start, tz);
           const date = change.date ?? was.date;
           if (change.end) {
-            ({ start, end } = interval(date, change.start ?? was.time, change.end, tz));
+            const next = interval(date, change.start ?? was.time, change.end, tz);
+            if (change.start) start = next.start;
+            else if (change.date)
+              start = isoZ(
+                Temporal.Instant.from(start)
+                  .toZonedDateTimeISO(tz)
+                  .add({ days: Temporal.PlainDate.from(was.date).until(date).days })
+                  .toInstant(),
+              );
+            end = next.end;
+            if (Temporal.Instant.compare(start, end) >= 0)
+              throw new Error(
+                "The end is not after the entry's start: pass start and end explicitly.",
+              );
           } else {
             if (!end)
               throw new Error(
