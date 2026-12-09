@@ -20,15 +20,15 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
-    "temporal-polyfill": "1.0.8",
+    "temporal-polyfill": "1.0.9",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/bun": "^1.4.5",
     "commit-and-tag-version": "^13.5.0",
-    "lefthook": "^2.2.4",
+    "lefthook": "^2.3.1",
     "typescript": "^7.0.2"
   },
   "description": "Log time to your Clockify projects by asking your agent: a local stdio MCP server",
