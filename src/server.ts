@@ -43,6 +43,13 @@ const NewTimeEntry = z.object({
   billable: z.boolean().optional().describe("Omit to use the project default"),
 });
 
+const LogTimeEntry = NewTimeEntry.extend({
+  allowOverlap: z
+    .boolean()
+    .optional()
+    .describe("Pass true only when the user wants this entry despite overlapping an existing one"),
+});
+
 const TimeEntryChange = NewTimeEntry.partial().extend({
   id: z.string().describe("Time entry id from list_time_entries or log_time"),
   project: NewTimeEntry.shape.project.min(1).optional(),
@@ -86,7 +93,7 @@ const LogTimeOutput = z.object({
       hours: z.number(),
     }),
   ),
-  failed: z.array(NewTimeEntry.extend({ error: z.string() })),
+  failed: z.array(LogTimeEntry.extend({ error: z.string() })),
   totalHours: z.number(),
 });
 type LogTimeOutput = z.infer<typeof LogTimeOutput>;
@@ -153,8 +160,9 @@ export function createServer(settings: ClockifySettings) {
       title: "Log time entries",
       description:
         `Create one or more Clockify time entries. Pass every entry in a single call — one call for a whole week. ` +
-        `Dates and times are ${IN_PROFILE_TIME_ZONE}; the server converts them to UTC. You compute the dates.`,
-      inputSchema: z.object({ entries: z.array(NewTimeEntry).min(1) }),
+        `Dates and times are ${IN_PROFILE_TIME_ZONE}; the server converts them to UTC. You compute the dates. ` +
+        "An entry that overlaps one the user already has fails, naming it, and the others are still created.",
+      inputSchema: z.object({ entries: z.array(LogTimeEntry).min(1) }),
       outputSchema: LogTimeOutput,
       annotations: {
         readOnlyHint: false,

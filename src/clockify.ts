@@ -16,13 +16,13 @@ type Task = { id: string; name: string };
 type HydratedEntry = {
   id: string;
   description?: string;
+  projectId?: string | null;
   project?: { name: string; clientName?: string } | null;
   task?: { name: string } | null;
   timeInterval: { start: string; end: string | null };
 };
 
 type StoredEntry = HydratedEntry & {
-  projectId?: string | null;
   taskId?: string | null;
   tagIds?: string[] | null;
   billable: boolean;
@@ -40,6 +40,8 @@ type NewTimeEntry = {
   description?: string;
   billable?: boolean;
 };
+
+type LogTimeEntry = NewTimeEntry & { allowOverlap?: boolean };
 
 type TimeEntryChange = Partial<NewTimeEntry> & { id: string; confirm?: boolean };
 
@@ -59,8 +61,8 @@ type UpdatedTime =
   | { change: TimeEntryChange; error: string };
 
 type LoggedTime =
-  | { entry: NewTimeEntry; id: string; project: string; client: string | null; hours: number }
-  | { entry: NewTimeEntry; error: string };
+  | { entry: LogTimeEntry; id: string; project: string; client: string | null; hours: number }
+  | { entry: LogTimeEntry; error: string };
 
 export const PAGE_SIZE = 200;
 
@@ -158,10 +160,15 @@ export function clockify({
     });
   }
 
-  async function logTime(entries: NewTimeEntry[]): Promise<LoggedTime[]> {
+  async function logTime(entries: LogTimeEntry[]): Promise<LoggedTime[]> {
     const u = await user();
     const ws = u.activeWorkspace;
     const tz = timeZone(u);
+    const dates = entries.flatMap((e) => (e.allowOverlap ? [] : [e.date])).sort();
+    // An entry that crosses midnight can overlap one whose entry date is the day before.
+    const existing = dates.length
+      ? await entriesAround(u, tz, day(dates[0], -1).toString(), dates[dates.length - 1])
+      : [];
     const outcomes: LoggedTime[] = [];
     for (const entry of entries) {
       try {
@@ -170,6 +177,10 @@ export function clockify({
           ? pick("task", entry.task, await tasks(project.id)).id
           : undefined;
         const { start, end, hours } = interval(entry.date, entry.start, entry.end, tz);
+        if (!entry.allowOverlap) {
+          const overlap = overlapError(start, end, project.id, existing, tz);
+          if (overlap) throw new Error(overlap);
+        }
         const { id } = await api<{ id: string }>(`/workspaces/${ws}/time-entries`, {
           method: "POST",
           body: JSON.stringify({
@@ -181,6 +192,7 @@ export function clockify({
             billable: entry.billable,
           }),
         });
+        existing.push({ id, projectId: project.id, project, timeInterval: { start, end } });
         outcomes.push({
           entry,
           id,
@@ -293,33 +305,24 @@ export function clockify({
     return outcomes;
   }
 
-  async function timeEntries(from: string, to: string) {
-    const u = await user();
-    const tz = timeZone(u);
+  // The user's entries whose entry date is between two dates, and some from a day either side.
+  function entriesAround(u: User, tz: string, from: string, to: string) {
     // Clockify shifts this window back by the profile time zone's offset, so ask for a day more on
-    // each side and keep only the entries whose entry date is in range.
+    // each side.
     const startOfDay = (date: string, days: number) =>
       isoZ(day(date, days).toZonedDateTime(tz).toInstant());
     const start = startOfDay(from, -1);
     const end = startOfDay(to, 2);
-    const raw = await all<HydratedEntry>(
+    return all<HydratedEntry>(
       `/workspaces/${u.activeWorkspace}/user/${u.id}/time-entries?start=${start}&end=${end}&hydrated=true`,
     );
-    const entries = raw.map((e) => {
-      const { start, end } = e.timeInterval;
-      const s = utcToProfileTime(start, tz);
-      return {
-        id: e.id,
-        project: e.project?.name ?? null,
-        client: e.project?.clientName || null,
-        task: e.task?.name ?? null,
-        description: e.description ?? "",
-        date: s.date,
-        start: s.time,
-        end: end ? utcToProfileTime(end, tz).time : null,
-        hours: end ? hoursBetween(start, end) : null,
-      };
-    });
+  }
+
+  async function timeEntries(from: string, to: string) {
+    const u = await user();
+    const tz = timeZone(u);
+    const raw = await entriesAround(u, tz, from, to);
+    const entries = raw.map((e) => profileView(e, tz));
     return entries.filter((e) => e.date >= from && e.date <= to);
   }
 
@@ -361,6 +364,56 @@ export function clockify({
 
 export const projectLabel = (name: string, client?: string | null) =>
   client ? `${name} (${client})` : name;
+
+// An entry as the user reads it: names instead of ids, dates and times in the profile time zone.
+function profileView(e: HydratedEntry, tz: string) {
+  const { start, end } = e.timeInterval;
+  const s = utcToProfileTime(start, tz);
+  return {
+    id: e.id,
+    project: e.project?.name ?? null,
+    client: e.project?.clientName || null,
+    task: e.task?.name ?? null,
+    description: e.description ?? "",
+    date: s.date,
+    start: s.time,
+    end: end ? utcToProfileTime(end, tz).time : null,
+    hours: end ? hoursBetween(start, end) : null,
+  };
+}
+
+// Why a new entry can't be created next to the existing ones, or null if it can. Entries that only
+// touch (one ends when the other starts) don't overlap; a running time entry lasts until now.
+function overlapError(
+  start: string,
+  end: string,
+  projectId: string,
+  existing: HydratedEntry[],
+  tz: string,
+) {
+  const now = Temporal.Now.instant();
+  const clashes = existing.filter(
+    ({ timeInterval: t }) =>
+      Temporal.Instant.compare(t.start, end) < 0 &&
+      Temporal.Instant.compare(start, t.end ?? now) < 0,
+  );
+  if (!clashes.length) return null;
+  const describe = (entry: HydratedEntry) => {
+    const e = profileView(entry, tz);
+    const what = e.project ? projectLabel(e.project, e.client) : "no project";
+    return `${what} ${e.date} ${e.start}–${e.end ?? "running"} [${e.id}]`;
+  };
+  const same = (a: string, b: string | null) => b !== null && Temporal.Instant.compare(a, b) === 0;
+  const duplicate = clashes.find(
+    (e) =>
+      e.projectId === projectId &&
+      same(start, e.timeInterval.start) &&
+      same(end, e.timeInterval.end),
+  );
+  if (duplicate)
+    return `Already logged: ${describe(duplicate)}. Log it again only if the user asks to: pass allowOverlap: true.`;
+  return `Overlaps ${clashes.map(describe).join(", ")}. Ask the user; if they want both, pass allowOverlap: true.`;
+}
 
 const MAX_CANDIDATES = 10;
 const LIST_PROJECTS = "call list_projects";
