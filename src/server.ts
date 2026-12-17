@@ -22,6 +22,9 @@ const ListProjectsOutput = z.object({
 });
 type ListProjectsOutput = z.infer<typeof ListProjectsOutput>;
 
+const weekday = (date: string) =>
+  Temporal.PlainDate.from(date).toLocaleString("en-US", { weekday: "short" });
+
 const IN_PROFILE_TIME_ZONE = "in the user's Clockify profile time zone";
 const Day = (what: string) => z.iso.date().describe(`${what}, YYYY-MM-DD, ${IN_PROFILE_TIME_ZONE}`);
 const Clock = (what: string) =>
@@ -189,11 +192,8 @@ export function createServer(settings: ClockifySettings) {
         const { id, project, client, hours } = outcome;
         created.push({ id, project, client, date: e.date, start: e.start, end: e.end, hours });
         totalHours += hours;
-        const weekday = Temporal.PlainDate.from(e.date).toLocaleString("en-US", {
-          weekday: "short",
-        });
         lines.push(
-          `${projectLabel(project, client)} — ${weekday} ${e.date} ${e.start}–${e.end} (${hours}h)`,
+          `${projectLabel(project, client)} — ${weekday(e.date)} ${e.date} ${e.start}–${e.end} (${hours}h)`,
         );
       }
       const total = round2(totalHours);
@@ -266,12 +266,9 @@ export function createServer(settings: ClockifySettings) {
           continue;
         }
         updated.push(u);
-        const weekday = Temporal.PlainDate.from(u.date).toLocaleString("en-US", {
-          weekday: "short",
-        });
         const what = u.project ? projectLabel(u.project, u.client) : "no project";
         lines.push(
-          `${what} — ${weekday} ${u.date} ${u.start}–${u.end ?? "running"} (${u.hours ?? "?"}h) [${u.id}]`,
+          `${what} — ${weekday(u.date)} ${u.date} ${u.start}–${u.end ?? "running"} (${u.hours ?? "?"}h) [${u.id}]`,
         );
       }
       lines.push(`${updated.length} updated, ${failed.length} failed`);
