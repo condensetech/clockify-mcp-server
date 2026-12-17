@@ -55,9 +55,12 @@ function clockify(method: string, path: string, query: URLSearchParams, body: un
   const tasks = path.match(/^\/workspaces\/ws1\/projects\/(\w+)\/tasks$/);
   if (method === "GET" && tasks) return paged(TASKS[tasks[1]] ?? [], query);
   if (method === "POST" && path === "/workspaces/ws1/time-entries") {
-    if ((body as { description?: string }).description === "reject")
-      return new Response("project is archived", { status: 400 });
-    return json({ id: `te${nextId++}` }, 201);
+    const { start, end, projectId, description } = body as Record<string, string>;
+    if (description === "reject") return new Response("project is archived", { status: 400 });
+    const id = `te${nextId++}`;
+    const project = PROJECTS.find((p) => p.id === projectId);
+    timeEntries.push(entry(id, start, end, { projectId, project }));
+    return json({ id }, 201);
   }
   if (method === "GET" && path === "/workspaces/ws1/user/u1/time-entries")
     return paged(inShiftedWindow(timeEntries, query), query);
@@ -346,6 +349,99 @@ test("list_time_entries names each entry's project with its client, and its task
 test("list_time_entries says so when there is nothing", async () => {
   const r = await call("list_time_entries", { from: "2026-08-18", to: "2026-08-18" });
   expect(text(r)).toBe("No entries.\n0h total");
+});
+
+const acme = (id: string, start: string, end: string | null) =>
+  entry(id, start, end, { projectId: "p1" });
+const listCalls = () =>
+  calls.filter((c) => c.method === "GET" && c.path.endsWith("/user/u1/time-entries"));
+
+test("log_time refuses an entry that overlaps an existing one, and creates the rest", async () => {
+  timeEntries = [acme("old", "2026-08-18T07:00:00Z", "2026-08-18T11:00:00Z")];
+  const r = await call("log_time", {
+    entries: [
+      { ...valid, start: "09:00", end: "13:00" },
+      { ...valid, project: "evil", start: "12:00", end: "14:00" },
+      { ...valid, start: "13:00", end: "14:00" },
+      { ...valid, project: "evil", start: "08:00", end: "09:00" },
+    ],
+  });
+  expect(r.structuredContent).toMatchObject({
+    created: [
+      { project: "Acme", start: "13:00", end: "14:00" },
+      { project: "Evil Corp", start: "08:00", end: "09:00" },
+    ],
+    failed: [
+      {
+        project: "Acme",
+        error:
+          "Already logged: Acme 2026-08-18 09:00–13:00 [old]. Log it again only if the user asks to: pass allowOverlap: true.",
+      },
+      {
+        project: "evil",
+        error:
+          "Overlaps Acme 2026-08-18 09:00–13:00 [old]. Ask the user; if they want both, pass allowOverlap: true.",
+      },
+    ],
+  });
+  expect(text(r)).toContain("FAILED Acme 2026-08-18 09:00–13:00: Already logged");
+  expect(listCalls()).toHaveLength(1);
+});
+
+test("log_time refuses entries that overlap each other, and a retried call", async () => {
+  const entries = [
+    { ...valid, start: "09:00", end: "10:00" },
+    { ...valid, project: "evil", start: "09:30", end: "10:30" },
+  ];
+  const first = await call("log_time", { entries });
+  expect(first.structuredContent).toMatchObject({
+    created: [{ id: "te1" }],
+    failed: [
+      {
+        project: "evil",
+        error: expect.stringContaining("Overlaps Acme 2026-08-18 09:00–10:00 [te1]."),
+      },
+    ],
+  });
+
+  const retry = await call("log_time", { entries: entries.slice(0, 1) });
+  expect(retry.structuredContent).toMatchObject({
+    created: [],
+    failed: [
+      { error: expect.stringContaining("Already logged: Acme 2026-08-18 09:00–10:00 [te1].") },
+    ],
+  });
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+});
+
+test("log_time sees an entry from the day before and a running time entry", async () => {
+  timeEntries = [
+    acme("late", "2026-08-17T21:00:00Z", "2026-08-17T23:00:00Z"),
+    acme("timer", "2026-08-18T14:00:00Z", null),
+  ];
+  const r = await call("log_time", {
+    entries: [
+      { ...valid, start: "00:30", end: "02:00" },
+      { ...valid, start: "15:00", end: "17:00" },
+      { ...valid, start: "02:00", end: "03:00" },
+    ],
+  });
+  expect(r.structuredContent).toMatchObject({
+    created: [{ start: "02:00", end: "03:00" }],
+    failed: [
+      { error: expect.stringContaining("Overlaps Acme 2026-08-17 23:00–01:00 [late].") },
+      { error: expect.stringContaining("Overlaps Acme 2026-08-18 16:00–running [timer].") },
+    ],
+  });
+});
+
+test("log_time creates an overlapping entry the user allowed, without reading the existing ones", async () => {
+  timeEntries = [acme("old", "2026-08-18T07:00:00Z", "2026-08-18T11:00:00Z")];
+  const r = await call("log_time", {
+    entries: [{ ...valid, start: "09:00", end: "13:00", allowOverlap: true }],
+  });
+  expect(r.structuredContent).toMatchObject({ created: [{ id: "te1" }], failed: [] });
+  expect(listCalls()).toHaveLength(0);
 });
 
 const stored = (id: string, start: string, end: string | null, extra: object = {}) => ({

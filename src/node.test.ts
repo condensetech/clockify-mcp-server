@@ -29,6 +29,8 @@ beforeAll(async () => {
         });
       if (path === "/workspaces/ws1/projects")
         return Response.json([{ id: "p1", name: "Acme" }], { headers: { "Last-Page": "true" } });
+      if (path === "/workspaces/ws1/user/u1/time-entries")
+        return Response.json([], { headers: { "Last-Page": "true" } });
       if (req.method === "POST" && path === "/workspaces/ws1/time-entries") {
         posted.push(await req.json());
         return Response.json({ id: `te${posted.length}` }, { status: 201 });
