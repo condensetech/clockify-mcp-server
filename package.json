@@ -36,5 +36,5 @@
     "type": "git",
     "url": "git+https://github.com/condensetech/clockify-mcp-server.git"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.5"
 }
