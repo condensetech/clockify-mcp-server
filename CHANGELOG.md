@@ -4,6 +4,17 @@ Versions follow [semver](https://semver.org). Adopters run `@1`, so a new major 
 only release that doesn't reach them on its own. It's kept for what the agent can't adapt
 to: see [what counts as breaking](RELEASING.md#what-counts-as-breaking).
 
+## [1.2.0](https://github.com/condensetech/clockify-mcp-server/compare/v1.1.0...v1.2.0) (2026-12-17)
+
+### Features
+
+- list_time_entries shows billable and the hours per entry date ([1c02dcd](https://github.com/condensetech/clockify-mcp-server/commit/1c02dcdac51d1c937bc3f956ae2d47a4fa5d7116)), closes [#27](https://github.com/condensetech/clockify-mcp-server/issues/27)
+- log_time refuses entries that overlap existing ones ([7220787](https://github.com/condensetech/clockify-mcp-server/commit/7220787d34c7477557aa47aa84d47c854df0da64)), closes [#24](https://github.com/condensetech/clockify-mcp-server/issues/24)
+
+### Bug Fixes
+
+- show project ids in list_projects' text output ([22cd76a](https://github.com/condensetech/clockify-mcp-server/commit/22cd76af22d9fe66f4d07e719ee4822de28c893f)), closes [#25](https://github.com/condensetech/clockify-mcp-server/issues/25)
+
 ## [1.1.0](https://github.com/condensetech/clockify-mcp-server/compare/v1.0.2...v1.1.0) (2026-12-09)
 
 ### Features
