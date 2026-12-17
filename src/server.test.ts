@@ -125,8 +125,10 @@ test("list_projects returns every project, past the first page", async () => {
   expect(projects).toHaveLength(203);
   expect(projects[0]).toEqual({ id: "p1", name: "Acme" });
   expect(projects[200]).toEqual({ id: "p2", name: "Evil Corp", clientName: "Evil Inc" });
-  expect(text(r)).toStartWith("Acme\nFiller fp0\n");
-  expect(text(r)).toEndWith("\nEvil Corp (Evil Inc)\nSales (Acme Ltd)\nSales (Evil Inc)");
+  expect(text(r)).toStartWith("Acme [p1]\nFiller fp0 [fp0]\n");
+  expect(text(r)).toEndWith(
+    "\nEvil Corp (Evil Inc) [p2]\nSales (Acme Ltd) [p3]\nSales (Evil Inc) [p4]",
+  );
 });
 
 test("log_time creates what it can and reports each failure", async () => {
