@@ -22,6 +22,9 @@ const ListProjectsOutput = z.object({
 });
 type ListProjectsOutput = z.infer<typeof ListProjectsOutput>;
 
+const weekday = (date: string) =>
+  Temporal.PlainDate.from(date).toLocaleString("en-US", { weekday: "short" });
+
 const IN_PROFILE_TIME_ZONE = "in the user's Clockify profile time zone";
 const Day = (what: string) => z.iso.date().describe(`${what}, YYYY-MM-DD, ${IN_PROFILE_TIME_ZONE}`);
 const Clock = (what: string) =>
@@ -110,8 +113,10 @@ const ListTimeEntriesOutput = z.object({
       start: z.string(),
       end: z.string().nullable(),
       hours: z.number().nullable(),
+      billable: z.boolean(),
     }),
   ),
+  days: z.array(z.object({ date: z.string(), hours: z.number() })),
   totalHours: z.number(),
 });
 type ListTimeEntriesOutput = z.infer<typeof ListTimeEntriesOutput>;
@@ -189,11 +194,8 @@ export function createServer(settings: ClockifySettings) {
         const { id, project, client, hours } = outcome;
         created.push({ id, project, client, date: e.date, start: e.start, end: e.end, hours });
         totalHours += hours;
-        const weekday = Temporal.PlainDate.from(e.date).toLocaleString("en-US", {
-          weekday: "short",
-        });
         lines.push(
-          `${projectLabel(project, client)} — ${weekday} ${e.date} ${e.start}–${e.end} (${hours}h)`,
+          `${projectLabel(project, client)} — ${weekday(e.date)} ${e.date} ${e.start}–${e.end} (${hours}h)`,
         );
       }
       const total = round2(totalHours);
@@ -206,7 +208,7 @@ export function createServer(settings: ClockifySettings) {
     "list_time_entries",
     {
       title: "List time entries",
-      description: `List the user's Clockify time entries whose entry date falls between two dates (inclusive), ${IN_PROFILE_TIME_ZONE}. Returns entry ids for update_time_entries and delete_time_entries.`,
+      description: `List the user's Clockify time entries whose entry date falls between two dates (inclusive), ${IN_PROFILE_TIME_ZONE}. Returns entry ids for update_time_entries and delete_time_entries, and the hours per entry date.`,
       inputSchema: z.object({
         from: Day("First entry date"),
         to: Day("Last entry date, inclusive"),
@@ -221,21 +223,30 @@ export function createServer(settings: ClockifySettings) {
     },
     async ({ from, to }) => {
       const entries = await timeEntries(from, to);
-      const total = round2(entries.reduce((n, e) => n + (e.hours ?? 0), 0));
       const what = (e: (typeof entries)[number]) =>
         e.project
           ? `${projectLabel(e.project, e.client)}${e.task ? ` / ${e.task}` : ""}`
           : "no project";
-      const text =
-        entries
-          .map(
-            (e) =>
-              `${e.date} ${e.start}–${e.end ?? "running"} ${what(e)}${
-                e.description ? ` — ${e.description}` : ""
-              } (${e.hours ?? "?"}h) [${e.id}]`,
-          )
-          .join("\n") || "No entries.";
-      return ok<ListTimeEntriesOutput>(`${text}\n${total}h total`, { entries, totalHours: total });
+      const first = Temporal.PlainDate.from(from);
+      // Every date in range, so a date with no entries shows up as 0h rather than as a gap.
+      const days = Array.from({ length: first.until(to).days + 1 }, (_, i) => {
+        const date = first.add({ days: i }).toString();
+        const hours = entries.reduce((n, e) => (e.date === date ? n + (e.hours ?? 0) : n), 0);
+        return { date, hours: round2(hours) };
+      });
+      const total = round2(days.reduce((n, d) => n + d.hours, 0));
+      const lines = entries.map(
+        (e) =>
+          `${e.date} ${e.start}–${e.end ?? "running"} ${what(e)}${
+            e.description ? ` — ${e.description}` : ""
+          } (${e.hours ?? "?"}h${e.billable ? ", billable" : ""}) [${e.id}]`,
+      );
+      // With no entries every date is 0h, and with a single date its total is the overall one.
+      if (!lines.length) lines.push("No entries.");
+      else if (days.length > 1)
+        lines.push("", ...days.map((d) => `${weekday(d.date)} ${d.date}: ${d.hours}h`));
+      lines.push(`${total}h total`);
+      return ok<ListTimeEntriesOutput>(lines.join("\n"), { entries, days, totalHours: total });
     },
   );
 
@@ -266,12 +277,9 @@ export function createServer(settings: ClockifySettings) {
           continue;
         }
         updated.push(u);
-        const weekday = Temporal.PlainDate.from(u.date).toLocaleString("en-US", {
-          weekday: "short",
-        });
         const what = u.project ? projectLabel(u.project, u.client) : "no project";
         lines.push(
-          `${what} — ${weekday} ${u.date} ${u.start}–${u.end ?? "running"} (${u.hours ?? "?"}h) [${u.id}]`,
+          `${what} — ${weekday(u.date)} ${u.date} ${u.start}–${u.end ?? "running"} (${u.hours ?? "?"}h) [${u.id}]`,
         );
       }
       lines.push(`${updated.length} updated, ${failed.length} failed`);

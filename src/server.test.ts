@@ -59,8 +59,10 @@ function clockify(method: string, path: string, query: URLSearchParams, body: un
     if (description === "reject") return new Response("project is archived", { status: 400 });
     const id = `te${nextId++}`;
     const project = PROJECTS.find((p) => p.id === projectId);
-    timeEntries.push(entry(id, start, end, { projectId, project }));
-    return json({ id }, 201);
+    // The fake's projects all default to non-billable.
+    const { billable = false } = body as { billable?: boolean };
+    timeEntries.push(entry(id, start, end, { projectId, project, billable }));
+    return json({ id, billable }, 201);
   }
   if (method === "GET" && path === "/workspaces/ws1/user/u1/time-entries")
     return paged(inShiftedWindow(timeEntries, query), query);
@@ -255,6 +257,7 @@ const entry = (id: string, start: string, end: string | null, extra: object = {}
   timeInterval: { start, end },
   project: { name: "Acme" },
   task: null,
+  billable: false,
   ...extra,
 });
 
@@ -281,6 +284,7 @@ test("list_time_entries pages until Last-Page and converts back to the profile t
     start: "09:00",
     end: "11:15",
     hours: 2.25,
+    billable: false,
   });
   expect(totalHours).toBe(202.25);
 
@@ -346,8 +350,67 @@ test("list_time_entries names each entry's project with its client, and its task
   expect(text(r)).toContain("11:00–12:00 no project (1h) [no-project]");
 });
 
-test("list_time_entries says so when there is nothing", async () => {
+test("list_time_entries marks billable entries", async () => {
+  timeEntries = [
+    entry("billed", "2026-08-18T07:00:00Z", "2026-08-18T08:00:00Z", { billable: true }),
+    entry("internal", "2026-08-18T08:00:00Z", "2026-08-18T09:00:00Z"),
+  ];
   const r = await call("list_time_entries", { from: "2026-08-18", to: "2026-08-18" });
+  expect(r.structuredContent).toMatchObject({
+    entries: [
+      { id: "billed", billable: true },
+      { id: "internal", billable: false },
+    ],
+  });
+  expect(text(r)).toContain("09:00–10:00 Acme (1h, billable) [billed]");
+  expect(text(r)).toContain("10:00–11:00 Acme (1h) [internal]");
+});
+
+test("list_time_entries totals every date in range, with 0h where there are no entries", async () => {
+  timeEntries = [
+    entry("wed", "2026-08-19T07:00:00Z", "2026-08-19T09:30:00Z"),
+    entry("mon-1", "2026-08-17T07:00:00Z", "2026-08-17T11:00:00Z"),
+    // Starts on Monday in Rome, ends on Tuesday: it counts for Monday, its entry date.
+    entry("mon-late", "2026-08-17T21:00:00Z", "2026-08-17T23:00:00Z"),
+    entry("wed-running", "2026-08-19T10:00:00Z", null),
+  ];
+  const r = await call("list_time_entries", { from: "2026-08-17", to: "2026-08-23" });
+  expect(r.structuredContent).toMatchObject({
+    days: [
+      { date: "2026-08-17", hours: 6 },
+      { date: "2026-08-18", hours: 0 },
+      { date: "2026-08-19", hours: 2.5 },
+      { date: "2026-08-20", hours: 0 },
+      { date: "2026-08-21", hours: 0 },
+      { date: "2026-08-22", hours: 0 },
+      { date: "2026-08-23", hours: 0 },
+    ],
+    totalHours: 8.5,
+  });
+  expect(text(r)).toEndWith(
+    "\n\nMon 2026-08-17: 6h\nTue 2026-08-18: 0h\nWed 2026-08-19: 2.5h\nThu 2026-08-20: 0h\n" +
+      "Fri 2026-08-21: 0h\nSat 2026-08-22: 0h\nSun 2026-08-23: 0h\n8.5h total",
+  );
+});
+
+test("list_time_entries leaves out the per-date totals for a single date", async () => {
+  timeEntries = [entry("only", "2026-08-18T07:00:00Z", "2026-08-18T08:00:00Z")];
+  const r = await call("list_time_entries", { from: "2026-08-18", to: "2026-08-18" });
+  expect(r.structuredContent).toMatchObject({ days: [{ date: "2026-08-18", hours: 1 }] });
+  expect(text(r)).toBe("2026-08-18 09:00–10:00 Acme (1h) [only]\n1h total");
+});
+
+test("list_time_entries says so when there is nothing, without a 0h line per date", async () => {
+  const r = await call("list_time_entries", { from: "2026-08-17", to: "2026-08-19" });
+  expect(r.structuredContent).toMatchObject({
+    entries: [],
+    days: [
+      { date: "2026-08-17", hours: 0 },
+      { date: "2026-08-18", hours: 0 },
+      { date: "2026-08-19", hours: 0 },
+    ],
+    totalHours: 0,
+  });
   expect(text(r)).toBe("No entries.\n0h total");
 });
 

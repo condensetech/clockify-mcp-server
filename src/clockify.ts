@@ -20,12 +20,12 @@ type HydratedEntry = {
   project?: { name: string; clientName?: string } | null;
   task?: { name: string } | null;
   timeInterval: { start: string; end: string | null };
+  billable: boolean;
 };
 
 type StoredEntry = HydratedEntry & {
   taskId?: string | null;
   tagIds?: string[] | null;
-  billable: boolean;
   customFieldValues?: { customFieldId: string; value: unknown }[] | null;
   type?: string;
 };
@@ -181,18 +181,28 @@ export function clockify({
           const overlap = overlapError(start, end, project.id, existing, tz);
           if (overlap) throw new Error(overlap);
         }
-        const { id } = await api<{ id: string }>(`/workspaces/${ws}/time-entries`, {
-          method: "POST",
-          body: JSON.stringify({
-            start,
-            end,
-            projectId: project.id,
-            taskId,
-            description: entry.description,
-            billable: entry.billable,
-          }),
+        // Clockify answers with the entry it created, billable already defaulted from the project.
+        const { id, billable } = await api<{ id: string; billable: boolean }>(
+          `/workspaces/${ws}/time-entries`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              start,
+              end,
+              projectId: project.id,
+              taskId,
+              description: entry.description,
+              billable: entry.billable,
+            }),
+          },
+        );
+        existing.push({
+          id,
+          projectId: project.id,
+          project,
+          timeInterval: { start, end },
+          billable,
         });
-        existing.push({ id, projectId: project.id, project, timeInterval: { start, end } });
         outcomes.push({
           entry,
           id,
@@ -379,6 +389,7 @@ function profileView(e: HydratedEntry, tz: string) {
     start: s.time,
     end: end ? utcToProfileTime(end, tz).time : null,
     hours: end ? hoursBetween(start, end) : null,
+    billable: e.billable,
   };
 }
 
