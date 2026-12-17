@@ -23,7 +23,7 @@ as a single file with no dependencies: a ~140 kB download that `npx` starts in a
 `settings.timeZone` from your Clockify profile and converts to UTC.
 
 **Approval prompts come from your agent, not from this server**. Whether you are asked before
-each call is up to your harness and its permission settings. The server do marks the `list_*`
+each call is up to your harness and its permission settings. The server marks the `list_*`
 tools **read-only** and `delete_time_entries` **destructive**.
 
 In short, **anything your API key can do, the tools can too**.
@@ -36,7 +36,7 @@ In short, **anything your API key can do, the tools can too**.
 
 Clockify → your avatar → Preferences → **ADVANCED** tab → Manage API keys → **GENERATE NEW**
 
-**3. Register the MCP with your agent**:
+**3. Register the server with your agent**:
 
 ```sh
 claude mcp add clockify -s user -e CLOCKIFY_API_KEY=<key> -- npx -y @condensetech/clockify-mcp-server@1
