@@ -3,6 +3,9 @@ import { z } from "zod";
 import { version } from "../package.json";
 import { type ClockifySettings, clockify, projectLabel, round2 } from "./clockify.ts";
 
+// Clients differ in which half they show the model: Claude Code passes only structuredContent,
+// and a client without structured output support can only pass the text. So each must carry
+// everything the agent needs, and a tool description must not promise a text format.
 const ok = <T extends Record<string, unknown>>(text: string, structuredContent: NoInfer<T>) => ({
   content: [{ type: "text" as const, text }],
   structuredContent,
@@ -122,7 +125,7 @@ export function createServer(settings: ClockifySettings) {
     {
       title: "List Clockify projects",
       description:
-        "Active projects the user can log time to in their Clockify workspace, with the ids and names log_time accepts.",
+        "Active projects the user can log time to in their Clockify workspace, each with its client and id. Pass the id as log_time's project.",
       outputSchema: ListProjectsOutput,
       annotations: {
         readOnlyHint: true,
@@ -138,7 +141,7 @@ export function createServer(settings: ClockifySettings) {
         clientName: p.clientName,
       }));
       return ok<ListProjectsOutput>(
-        list.map((p) => projectLabel(p.name, p.clientName)).join("\n"),
+        list.map((p) => `${projectLabel(p.name, p.clientName)} [${p.id}]`).join("\n"),
         { projects: list },
       );
     },
