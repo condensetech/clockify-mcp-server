@@ -28,8 +28,6 @@ tools **read-only** and `delete_time_entries` **destructive**.
 
 In short, **anything your API key can do, the tools can too**.
 
----
-
 ## Use it 🚀
 
 **1. Have [Node](https://nodejs.org) 20 or later**. Check with `node --version`.
@@ -104,8 +102,6 @@ switch to it in Clockify.
 - **404s on every call** — your workspace is on a regional host. Set `CLOCKIFY_API_BASE`.
 - **Entries land at the wrong hour** — check your Clockify profile time zone (see step 4
   of "Use it").
-
----
 
 ## Contribute
 
