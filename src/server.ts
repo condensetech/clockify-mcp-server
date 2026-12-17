@@ -223,21 +223,18 @@ export function createServer(settings: ClockifySettings) {
     },
     async ({ from, to }) => {
       const entries = await timeEntries(from, to);
-      const total = round2(entries.reduce((n, e) => n + (e.hours ?? 0), 0));
       const what = (e: (typeof entries)[number]) =>
         e.project
           ? `${projectLabel(e.project, e.client)}${e.task ? ` / ${e.task}` : ""}`
           : "no project";
-      const perDate = new Map<string, number>();
-      for (const e of entries) perDate.set(e.date, (perDate.get(e.date) ?? 0) + (e.hours ?? 0));
+      const first = Temporal.PlainDate.from(from);
       // Every date in range, so a date with no entries shows up as 0h rather than as a gap.
-      const days: ListTimeEntriesOutput["days"] = [];
-      for (
-        let d = Temporal.PlainDate.from(from);
-        Temporal.PlainDate.compare(d, to) <= 0;
-        d = d.add({ days: 1 })
-      )
-        days.push({ date: d.toString(), hours: round2(perDate.get(d.toString()) ?? 0) });
+      const days = Array.from({ length: first.until(to).days + 1 }, (_, i) => {
+        const date = first.add({ days: i }).toString();
+        const hours = entries.reduce((n, e) => (e.date === date ? n + (e.hours ?? 0) : n), 0);
+        return { date, hours: round2(hours) };
+      });
+      const total = round2(days.reduce((n, d) => n + d.hours, 0));
       const lines = entries.map(
         (e) =>
           `${e.date} ${e.start}–${e.end ?? "running"} ${what(e)}${

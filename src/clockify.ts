@@ -20,11 +20,10 @@ type HydratedEntry = {
   project?: { name: string; clientName?: string } | null;
   task?: { name: string } | null;
   timeInterval: { start: string; end: string | null };
+  billable: boolean;
 };
 
-type ListedEntry = HydratedEntry & { billable: boolean };
-
-type StoredEntry = ListedEntry & {
+type StoredEntry = HydratedEntry & {
   taskId?: string | null;
   tagIds?: string[] | null;
   customFieldValues?: { customFieldId: string; value: unknown }[] | null;
@@ -167,7 +166,7 @@ export function clockify({
     const tz = timeZone(u);
     const dates = entries.flatMap((e) => (e.allowOverlap ? [] : [e.date])).sort();
     // An entry that crosses midnight can overlap one whose entry date is the day before.
-    const existing: HydratedEntry[] = dates.length
+    const existing = dates.length
       ? await entriesAround(u, tz, day(dates[0], -1).toString(), dates[dates.length - 1])
       : [];
     const outcomes: LoggedTime[] = [];
@@ -182,18 +181,28 @@ export function clockify({
           const overlap = overlapError(start, end, project.id, existing, tz);
           if (overlap) throw new Error(overlap);
         }
-        const { id } = await api<{ id: string }>(`/workspaces/${ws}/time-entries`, {
-          method: "POST",
-          body: JSON.stringify({
-            start,
-            end,
-            projectId: project.id,
-            taskId,
-            description: entry.description,
-            billable: entry.billable,
-          }),
+        // Clockify answers with the entry it created, billable already defaulted from the project.
+        const { id, billable } = await api<{ id: string; billable: boolean }>(
+          `/workspaces/${ws}/time-entries`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              start,
+              end,
+              projectId: project.id,
+              taskId,
+              description: entry.description,
+              billable: entry.billable,
+            }),
+          },
+        );
+        existing.push({
+          id,
+          projectId: project.id,
+          project,
+          timeInterval: { start, end },
+          billable,
         });
-        existing.push({ id, projectId: project.id, project, timeInterval: { start, end } });
         outcomes.push({
           entry,
           id,
@@ -314,7 +323,7 @@ export function clockify({
       isoZ(day(date, days).toZonedDateTime(tz).toInstant());
     const start = startOfDay(from, -1);
     const end = startOfDay(to, 2);
-    return all<ListedEntry>(
+    return all<HydratedEntry>(
       `/workspaces/${u.activeWorkspace}/user/${u.id}/time-entries?start=${start}&end=${end}&hydrated=true`,
     );
   }
@@ -323,7 +332,7 @@ export function clockify({
     const u = await user();
     const tz = timeZone(u);
     const raw = await entriesAround(u, tz, from, to);
-    const entries = raw.map((e) => ({ ...profileView(e, tz), billable: e.billable }));
+    const entries = raw.map((e) => profileView(e, tz));
     return entries.filter((e) => e.date >= from && e.date <= to);
   }
 
@@ -380,6 +389,7 @@ function profileView(e: HydratedEntry, tz: string) {
     start: s.time,
     end: end ? utcToProfileTime(end, tz).time : null,
     hours: end ? hoursBetween(start, end) : null,
+    billable: e.billable,
   };
 }
 

@@ -55,12 +55,14 @@ function clockify(method: string, path: string, query: URLSearchParams, body: un
   const tasks = path.match(/^\/workspaces\/ws1\/projects\/(\w+)\/tasks$/);
   if (method === "GET" && tasks) return paged(TASKS[tasks[1]] ?? [], query);
   if (method === "POST" && path === "/workspaces/ws1/time-entries") {
-    const { start, end, projectId, description, billable } = body as Record<string, string>;
+    const { start, end, projectId, description } = body as Record<string, string>;
     if (description === "reject") return new Response("project is archived", { status: 400 });
     const id = `te${nextId++}`;
     const project = PROJECTS.find((p) => p.id === projectId);
-    timeEntries.push(entry(id, start, end, { projectId, project, billable: Boolean(billable) }));
-    return json({ id }, 201);
+    // The fake's projects all default to non-billable.
+    const { billable = false } = body as { billable?: boolean };
+    timeEntries.push(entry(id, start, end, { projectId, project, billable }));
+    return json({ id, billable }, 201);
   }
   if (method === "GET" && path === "/workspaces/ws1/user/u1/time-entries")
     return paged(inShiftedWindow(timeEntries, query), query);
