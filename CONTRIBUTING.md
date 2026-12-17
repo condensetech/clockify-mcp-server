@@ -5,7 +5,7 @@ shipping a release, see [`RELEASING.md`](RELEASING.md).
 
 ## Develop
 
-Needs [bun](https://bun.sh) (tested on 1.4.4). Bun is only the dev toolchain: the
+Needs [bun](https://bun.sh). Bun is only the dev toolchain: the
 published package runs on Node.
 
 ```sh
@@ -54,6 +54,8 @@ directory _is_ the repo, which is why the harness config passes the key explicit
    descriptions and output.
 7. Keep the tool set small: a new tool or input has to do something the existing ones
    can't.
+8. Write `src/` against Node's APIs, since the published package runs on Node; Bun's APIs
+   belong in tests and `scripts/` only.
 
 Dependabot opens a weekly pull request for dependency and GitHub Actions updates; it goes
 through the same checks and review.

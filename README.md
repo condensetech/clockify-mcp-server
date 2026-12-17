@@ -2,39 +2,33 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/condensetech-clockify-mcp-server-02xjra)](https://m8ven.ai/mcp/condensetech-clockify-mcp-server-02xjra?s=readme)
 
-Log time to your Clockify projects by asking your agent, instead of clicking through the
-UI.
+Log time to your Clockify projects by asking your agent.
 
 > "add 4h on ACME every morning this week and 4h on Evil Corp every afternoon"
 >
 > → one `log_time` call, 10 entries created, 40h total.
 
-A local stdio MCP server. Run it with your own API key, nothing is shared or hosted. It
-ships as a single file with no dependencies: a 140 kB download, so `npx` starts it in a
-moment.
+A local stdio MCP server to run with your own API key. Nothing is shared or hosted. It ships
+as a single file with no dependencies: a ~140 kB download that `npx` starts in a moment.
 
-| Tool                  | What it does                                                                                                                   |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `list_projects`       | Active projects you can log time to                                                                                            |
-| `log_time`            | Create entries in bulk, project by **name** (and client if names repeat), `date` + `start`/`end` in your **profile time zone** |
-| `list_time_entries`   | Your time entries between two dates                                                                                            |
-| `update_time_entries` | Change entries by id; only the fields you pass change                                                                          |
-| `delete_time_entries` | Delete entries                                                                                                                 |
+| Tool                  | What it does                              |
+| --------------------- | ----------------------------------------- |
+| `list_projects`       | Shows active projects you can log time to |
+| `log_time`            | Creates entries in bulk                   |
+| `list_time_entries`   | Shows time entries between two dates      |
+| `update_time_entries` | Changes entries                           |
+| `delete_time_entries` | Deletes entries                           |
 
 **Times are in your Clockify profile time zone**. You say `09:00`, the server reads
 `settings.timeZone` from your Clockify profile and converts to UTC.
 
-**Approval prompts come from your agent, not from this server**. Whether you are asked
-before each call is up to your harness and its permission settings. The server marks the
-`list_*` tools **read-only** and `delete_time_entries` **destructive**, but these are
-treated as hints: the server enforces no authorization of its own. **Anything your API key
-can do, the tools can too**.
+**Approval prompts come from your agent, not from this server**. Whether you are asked before
+each call is up to your harness and its permission settings. The server marks the `list_*`
+tools **read-only** and `delete_time_entries` **destructive**.
 
----
+In short, **anything your API key can do, the tools can too**.
 
 ## Use it 🚀
-
-Everything you need if you just want to log time. Takes about two minutes.
 
 **1. Have [Node](https://nodejs.org) 20 or later**. Check with `node --version`.
 
@@ -70,8 +64,10 @@ Add this to its MCP config:
 
 </details>
 
-**Updates are automatic**: each time your harness starts the server, `npx` fetches the
-latest `1.x` release. `@1` also means a breaking `2.0` never reaches you unannounced.
+**Pinning `@1` means updates are automatic**: each time your harness starts the server, `npx`
+fetches the latest `1.x` release. `@1` also means a breaking `2.0` never reaches you unannounced.
+
+**To choose when to update**, pin an exact version instead (e.g. `@1.1.0`).
 
 **4. Check it** in a fresh session:
 
@@ -106,8 +102,6 @@ switch to it in Clockify.
 - **404s on every call** — your workspace is on a regional host. Set `CLOCKIFY_API_BASE`.
 - **Entries land at the wrong hour** — check your Clockify profile time zone (see step 4
   of "Use it").
-
----
 
 ## Contribute
 

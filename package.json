@@ -28,7 +28,7 @@
     "@modelcontextprotocol/client": "^2.5.0",
     "@types/bun": "^1.4.5",
     "commit-and-tag-version": "^13.6.0",
-    "lefthook": "^2.3.2",
+    "lefthook": "^2.3.3",
     "typescript": "^7.0.2"
   },
   "description": "Log time to your Clockify projects by asking your agent: a local stdio MCP server",
@@ -36,5 +36,5 @@
     "type": "git",
     "url": "git+https://github.com/condensetech/clockify-mcp-server.git"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.5"
 }
