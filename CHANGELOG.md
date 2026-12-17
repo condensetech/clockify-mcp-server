@@ -8,7 +8,7 @@ to: see [what counts as breaking](RELEASING.md#what-counts-as-breaking).
 
 ### Features
 
-- list_time_entries shows billable and the hours per entry date ([1c02dcd](https://github.com/condensetech/clockify-mcp-server/commit/1c02dcdac51d1c937bc3f956ae2d47a4fa5d7116))
+- list_time_entries shows billable and the hours per entry date ([1c02dcd](https://github.com/condensetech/clockify-mcp-server/commit/1c02dcdac51d1c937bc3f956ae2d47a4fa5d7116)), closes [#27](https://github.com/condensetech/clockify-mcp-server/issues/27)
 - log_time refuses entries that overlap existing ones ([7220787](https://github.com/condensetech/clockify-mcp-server/commit/7220787d34c7477557aa47aa84d47c854df0da64)), closes [#24](https://github.com/condensetech/clockify-mcp-server/issues/24)
 
 ### Bug Fixes
