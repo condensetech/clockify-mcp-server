@@ -113,8 +113,10 @@ const ListTimeEntriesOutput = z.object({
       start: z.string(),
       end: z.string().nullable(),
       hours: z.number().nullable(),
+      billable: z.boolean(),
     }),
   ),
+  days: z.array(z.object({ date: z.string(), hours: z.number() })),
   totalHours: z.number(),
 });
 type ListTimeEntriesOutput = z.infer<typeof ListTimeEntriesOutput>;
@@ -206,7 +208,7 @@ export function createServer(settings: ClockifySettings) {
     "list_time_entries",
     {
       title: "List time entries",
-      description: `List the user's Clockify time entries whose entry date falls between two dates (inclusive), ${IN_PROFILE_TIME_ZONE}. Returns entry ids for update_time_entries and delete_time_entries.`,
+      description: `List the user's Clockify time entries whose entry date falls between two dates (inclusive), ${IN_PROFILE_TIME_ZONE}. Returns entry ids for update_time_entries and delete_time_entries, and the hours per entry date.`,
       inputSchema: z.object({
         from: Day("First entry date"),
         to: Day("Last entry date, inclusive"),
@@ -226,16 +228,28 @@ export function createServer(settings: ClockifySettings) {
         e.project
           ? `${projectLabel(e.project, e.client)}${e.task ? ` / ${e.task}` : ""}`
           : "no project";
-      const text =
-        entries
-          .map(
-            (e) =>
-              `${e.date} ${e.start}–${e.end ?? "running"} ${what(e)}${
-                e.description ? ` — ${e.description}` : ""
-              } (${e.hours ?? "?"}h) [${e.id}]`,
-          )
-          .join("\n") || "No entries.";
-      return ok<ListTimeEntriesOutput>(`${text}\n${total}h total`, { entries, totalHours: total });
+      const perDate = new Map<string, number>();
+      for (const e of entries) perDate.set(e.date, (perDate.get(e.date) ?? 0) + (e.hours ?? 0));
+      // Every date in range, so a date with no entries shows up as 0h rather than as a gap.
+      const days: ListTimeEntriesOutput["days"] = [];
+      for (
+        let d = Temporal.PlainDate.from(from);
+        Temporal.PlainDate.compare(d, to) <= 0;
+        d = d.add({ days: 1 })
+      )
+        days.push({ date: d.toString(), hours: round2(perDate.get(d.toString()) ?? 0) });
+      const lines = entries.map(
+        (e) =>
+          `${e.date} ${e.start}–${e.end ?? "running"} ${what(e)}${
+            e.description ? ` — ${e.description}` : ""
+          } (${e.hours ?? "?"}h${e.billable ? ", billable" : ""}) [${e.id}]`,
+      );
+      // With no entries every date is 0h, and with a single date its total is the overall one.
+      if (!lines.length) lines.push("No entries.");
+      else if (days.length > 1)
+        lines.push("", ...days.map((d) => `${weekday(d.date)} ${d.date}: ${d.hours}h`));
+      lines.push(`${total}h total`);
+      return ok<ListTimeEntriesOutput>(lines.join("\n"), { entries, days, totalHours: total });
     },
   );
 

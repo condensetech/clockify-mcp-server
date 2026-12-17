@@ -22,10 +22,11 @@ type HydratedEntry = {
   timeInterval: { start: string; end: string | null };
 };
 
-type StoredEntry = HydratedEntry & {
+type ListedEntry = HydratedEntry & { billable: boolean };
+
+type StoredEntry = ListedEntry & {
   taskId?: string | null;
   tagIds?: string[] | null;
-  billable: boolean;
   customFieldValues?: { customFieldId: string; value: unknown }[] | null;
   type?: string;
 };
@@ -166,7 +167,7 @@ export function clockify({
     const tz = timeZone(u);
     const dates = entries.flatMap((e) => (e.allowOverlap ? [] : [e.date])).sort();
     // An entry that crosses midnight can overlap one whose entry date is the day before.
-    const existing = dates.length
+    const existing: HydratedEntry[] = dates.length
       ? await entriesAround(u, tz, day(dates[0], -1).toString(), dates[dates.length - 1])
       : [];
     const outcomes: LoggedTime[] = [];
@@ -313,7 +314,7 @@ export function clockify({
       isoZ(day(date, days).toZonedDateTime(tz).toInstant());
     const start = startOfDay(from, -1);
     const end = startOfDay(to, 2);
-    return all<HydratedEntry>(
+    return all<ListedEntry>(
       `/workspaces/${u.activeWorkspace}/user/${u.id}/time-entries?start=${start}&end=${end}&hydrated=true`,
     );
   }
@@ -322,7 +323,7 @@ export function clockify({
     const u = await user();
     const tz = timeZone(u);
     const raw = await entriesAround(u, tz, from, to);
-    const entries = raw.map((e) => profileView(e, tz));
+    const entries = raw.map((e) => ({ ...profileView(e, tz), billable: e.billable }));
     return entries.filter((e) => e.date >= from && e.date <= to);
   }
 
