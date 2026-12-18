@@ -1,8 +1,7 @@
 # Changelog
 
-Versions follow [semver](https://semver.org). Adopters run `@1`, so a new major is the
-only release that doesn't reach them on its own. It's kept for what the agent can't adapt
-to: see [what counts as breaking](RELEASING.md#what-counts-as-breaking).
+Versions follow [semver](https://semver.org). Adopters run `@latest`, so every release reaches them, a new major
+included. A major is kept for what the agent can't adapt to: see [what counts as breaking](RELEASING.md#what-counts-as-breaking).
 
 ## [1.2.0](https://github.com/condensetech/clockify-mcp-server/compare/v1.1.0...v1.2.0) (2026-12-17)
 

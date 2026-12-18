@@ -1,7 +1,8 @@
 # Releasing
 
-Adopters run `npx …@1`: every 1.x release reaches them the next time their harness starts
-the server. A new major is the only release that doesn't.
+Adopters run `npx …@latest`: every release, a new major included, reaches them the next
+time their harness starts the server. Nothing holds a breaking release back, so be strict
+about what counts as breaking below.
 
 ## Cut a release
 

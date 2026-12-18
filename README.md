@@ -39,7 +39,7 @@ Clockify → your avatar → Preferences → **ADVANCED** tab → Manage API key
 **3. Register the server with your agent**:
 
 ```sh
-claude mcp add clockify -s user -e CLOCKIFY_API_KEY=<key> -- npx -y @condensetech/clockify-mcp-server@1
+claude mcp add clockify -s user -e CLOCKIFY_API_KEY=<key> -- npx -y @condensetech/clockify-mcp-server@latest
 ```
 
 `-s user` writes it to your personal config so it loads in **every** project (the default
@@ -55,7 +55,7 @@ Add this to its MCP config:
   "mcpServers": {
     "clockify": {
       "command": "npx",
-      "args": ["-y", "@condensetech/clockify-mcp-server@1"],
+      "args": ["-y", "@condensetech/clockify-mcp-server@latest"],
       "env": { "CLOCKIFY_API_KEY": "<key>" }
     }
   }
@@ -64,10 +64,21 @@ Add this to its MCP config:
 
 </details>
 
-**Pinning `@1` means updates are automatic**: each time your harness starts the server, `npx`
-fetches the latest `1.x` release. `@1` also means a breaking `2.0` never reaches you unannounced.
+**`@latest` means updates are automatic**: each time your harness starts the server, `npx`
+checks the registry and runs the newest release, so a new major version reaches you too.
+Read the [changelog](CHANGELOG.md) when a major comes out.
 
-**To choose when to update**, pin an exact version instead (e.g. `@1.1.0`).
+**To choose when to update**, pin an exact version instead (e.g. `@1.2.0`) and change it
+when you want to update.
+
+**Registered with `@1` or `@0`?** `npx` only checks the registry for a tag like `@latest`: a
+cached version that satisfies a range counts as installed, so you are still on the first
+version you ran. Register again with `@latest`, then clear the cached copy and restart your
+harness:
+
+```sh
+grep -l clockify-mcp-server ~/.npm/_npx/*/package.json | xargs -n1 dirname | xargs rm -rf
+```
 
 **4. Check it** in a fresh session:
 
