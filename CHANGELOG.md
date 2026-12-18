@@ -3,6 +3,12 @@
 Versions follow [semver](https://semver.org). Adopters run `@latest`, so every release reaches them, a new major
 included. A major is kept for what the agent can't adapt to: see [what counts as breaking](RELEASING.md#what-counts-as-breaking).
 
+## [1.3.0](https://github.com/condensetech/clockify-mcp-server/compare/v1.2.0...v1.3.0) (2026-12-18)
+
+### Features
+
+- read-only mode, set with CLOCKIFY_READ_ONLY ([c56f69d](https://github.com/condensetech/clockify-mcp-server/commit/c56f69d0ab71d7c12d9858911cd0558be267c8b5)), closes [#29](https://github.com/condensetech/clockify-mcp-server/issues/29)
+
 ## [1.2.0](https://github.com/condensetech/clockify-mcp-server/compare/v1.1.0...v1.2.0) (2026-12-17)
 
 ### Features
