@@ -65,20 +65,28 @@ Add this to its MCP config:
 </details>
 
 **`@latest` means updates are automatic**: each time your harness starts the server, `npx`
-checks the registry and runs the newest release, so a new major version reaches you too.
-Read the [changelog](CHANGELOG.md) when a major comes out.
+checks the registry and runs the newest release, a new major version included. If tools
+change or break after an update, read the [changelog](CHANGELOG.md), or pin the previous
+exact version.
 
-**To choose when to update**, pin an exact version instead (e.g. `@1.2.0`) and change it
+**To choose when to update**, pin an exact version instead (`@<version>`) and change it
 when you want to update.
 
-**Registered with `@1` or `@0`?** `npx` only checks the registry for a tag like `@latest`: a
-cached version that satisfies a range counts as installed, so you are still on the first
-version you ran. Register again with `@latest`, then clear the cached copy and restart your
-harness:
+<details>
+<summary><b>Registered with <code>@1</code>?</b></summary>
+
+`npx` only checks the registry for a tag like `@latest`: a cached version that satisfies a
+range counts as installed, so you are still on the first version you ran. Replace `@1` with
+`@latest` in your harness's MCP config (for Claude Code: `claude mcp remove clockify`, then
+the command above) and restart it: the next start runs the newest release.
+
+Optionally, delete the old cached copies:
 
 ```sh
 grep -l clockify-mcp-server ~/.npm/_npx/*/package.json | xargs -n1 dirname | xargs rm -rf
 ```
+
+</details>
 
 **4. Check it** in a fresh session:
 

@@ -1,8 +1,8 @@
 # Releasing
 
 Adopters run `npx …@latest`: every release, a new major included, reaches them the next
-time their harness starts the server. Nothing holds a breaking release back, so be strict
-about what counts as breaking below.
+time their harness starts the server. A major reaches them like any release, so the
+`BREAKING CHANGE:` footer is the only warning they get: write it as the migration note.
 
 ## Cut a release
 
