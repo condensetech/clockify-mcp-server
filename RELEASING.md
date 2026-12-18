@@ -1,7 +1,8 @@
 # Releasing
 
-Adopters run `npx …@1`: every 1.x release reaches them the next time their harness starts
-the server. A new major is the only release that doesn't.
+Adopters run `npx …@latest`: every release, a new major included, reaches them the next
+time their harness starts the server. A major reaches them like any release, so the
+`BREAKING CHANGE:` footer is the only warning they get: write it as the migration note.
 
 ## Cut a release
 
