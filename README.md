@@ -75,16 +75,12 @@ when you want to update.
 <details>
 <summary><b>Registered with <code>@1</code>?</b></summary>
 
-`npx` only checks the registry for a tag like `@latest`: a cached version that satisfies a
-range counts as installed, so you are still on the first version you ran. Replace `@1` with
-`@latest` in your harness's MCP config (for Claude Code: `claude mcp remove clockify`, then
-the command above) and restart it: the next start runs the newest release.
+With `npm` 10 and earlier (shipped with Node 20 and 22), `npx` only checks the registry for a tag
+like `@latest`: a cached version that satisfies a range counts as installed, so you are still on
+the first version you ran.
 
-Optionally, delete the old cached copies:
-
-```sh
-grep -l clockify-mcp-server ~/.npm/_npx/*/package.json | xargs -n1 dirname | xargs rm -rf
-```
+Replace `@1` with `@latest` in your harness's MCP config (for Claude Code: `claude mcp remove clockify`,
+then the command above) and restart it: the next start runs the newest release.
 
 </details>
 

@@ -52,9 +52,6 @@ patch updates:
 - `claude mcp remove clockify`
 - `claude mcp add clockify -s user -e CLOCKIFY_API_KEY=<key> -- npx -y @condensetech/clockify-mcp-server@1`
 
-Superseded: end the command with `@latest` instead, since `npx` never updates a cached `@1`
-([#40](https://github.com/condensetech/clockify-mcp-server/issues/40)).
-
 ## 0.1.0 — 2026-11-05
 
 First npm release: `npx -y @condensetech/clockify-mcp-server@0` runs the server on Node 20
