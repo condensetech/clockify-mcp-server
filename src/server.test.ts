@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { PAGE_SIZE } from "./clockify.ts";
-import { createServer } from "./server.ts";
+import { createServer, readOnlyFlag } from "./server.ts";
 
 const USER = { id: "u1", activeWorkspace: "ws1", settings: { timeZone: "Europe/Rome" } };
 const filler = (prefix: string, n: number) =>
@@ -99,9 +99,9 @@ const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => 
 
 let client: Client;
 
-async function connect(apiKey: string | undefined) {
+async function connect(apiKey: string | undefined, readOnly = false) {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await createServer({ apiKey, fetch: fakeFetch }).connect(serverSide);
+  await createServer({ apiKey, fetch: fakeFetch, readOnly }).connect(serverSide);
   client = new Client({ name: "test", version: "0" });
   await client.connect(clientSide);
 }
@@ -736,6 +736,46 @@ test("a missing API key comes back as a tool error, not a crash", async () => {
   expect(r.isError).toBe(true);
   expect(text(r)).toContain("CLOCKIFY_API_KEY is not set");
   expect(calls).toHaveLength(0);
+});
+
+test("read-only mode offers only the read-only tools, and none of them names a tool it leaves out", async () => {
+  const every = (await client.listTools()).tools.map((t) => t.name);
+  await client.close();
+  await connect("test-key", true);
+  const { tools } = await client.listTools();
+  expect(tools.map((t) => t.name)).toEqual(["list_projects", "list_time_entries"]);
+  const left = every.filter((name) => !tools.some((t) => t.name === name));
+  for (const name of left) expect(JSON.stringify(tools)).not.toContain(name);
+});
+
+test("read-only mode drops from each description only the sentence naming a write tool", async () => {
+  const descriptions = async () =>
+    Object.fromEntries((await client.listTools()).tools.map((t) => [t.name, t.description]));
+  const full = await descriptions();
+  await client.close();
+  await connect("test-key", true);
+  const readOnly = await descriptions();
+  expect(full.list_projects).toBe(`${readOnly.list_projects} Pass the id as log_time's project.`);
+  expect(full.list_time_entries).toBe(
+    `${readOnly.list_time_entries} Returns entry ids for update_time_entries and delete_time_entries.`,
+  );
+});
+
+test("read-only mode still answers its tools", async () => {
+  await client.close();
+  await connect("test-key", true);
+  const r = await call("list_time_entries", { from: "2026-03-02", to: "2026-03-02" });
+  expect(r.isError).toBeFalsy();
+  expect(text(r)).toContain("No entries.");
+});
+
+test("CLOCKIFY_READ_ONLY takes only 1, true, 0 or false, and is off when unset", () => {
+  for (const on of ["1", "true", "TRUE", " true "]) expect(readOnlyFlag(on)).toBe(true);
+  for (const off of [undefined, "0", "false"]) expect(readOnlyFlag(off)).toBe(false);
+  for (const bad of ["yes", "", " "])
+    expect(() => readOnlyFlag(bad)).toThrow(
+      `CLOCKIFY_READ_ONLY must be 1 or true, 0 or false: got "${bad}"`,
+    );
 });
 
 test("log_time refuses to guess a time zone the profile does not have", async () => {

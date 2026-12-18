@@ -9,7 +9,7 @@ Log time to your Clockify projects by asking your agent.
 > → one `log_time` call, 10 entries created, 40h total.
 
 A local stdio MCP server to run with your own API key. Nothing is shared or hosted. It ships
-as a single file with no dependencies: a ~140 kB download that `npx` starts in a moment.
+as a single file with no dependencies that `npx` starts in a moment.
 
 | Tool                  | What it does                              |
 | --------------------- | ----------------------------------------- |
@@ -27,6 +27,11 @@ each call is up to your harness and its permission settings. The server marks th
 tools **read-only** and `delete_time_entries` **destructive**.
 
 In short, **anything your API key can do, the tools can too**.
+
+**To restrict the agent to read-only tools**, set `CLOCKIFY_READ_ONLY=1`.
+
+To turn off a single tool instead, use your harness's own setting (e.g. in Claude Code a
+`permissions.deny` rule for `mcp__clockify__delete_time_entries`).
 
 ## Use it 🚀
 
@@ -99,10 +104,11 @@ fix it in Clockify preferences.
 
 ### Environment
 
-| Variable            | Required | Notes                                                                                          |
-| ------------------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `CLOCKIFY_API_KEY`  | yes      | Preferences → Advanced → Manage API keys                                                       |
-| `CLOCKIFY_API_BASE` | no       | Regional hosts: `https://euc1.clockify.me/api/v1` (EU), `euw2` (UK), `use2` (US), `apse2` (AU) |
+| Variable             | Required | Notes                                                                                          |
+| -------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `CLOCKIFY_API_KEY`   | yes      | Preferences → Advanced → Manage API keys                                                       |
+| `CLOCKIFY_API_BASE`  | no       | Regional hosts: `https://euc1.clockify.me/api/v1` (EU), `euw2` (UK), `use2` (US), `apse2` (AU) |
+| `CLOCKIFY_READ_ONLY` | no       | `1` or `true` offers only the read-only tools, `0` or `false` all of them                      |
 
 Time is logged to your active workspace: the one selected in Clockify. To use another,
 switch to it in Clockify.
