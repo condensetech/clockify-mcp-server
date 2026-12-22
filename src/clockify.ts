@@ -131,16 +131,21 @@ export function clockify({
     return tz;
   }
 
-  const projects = memoSuccesses(async () =>
-    all<Project>(`/workspaces/${(await user()).activeWorkspace}/projects?archived=false`),
-  );
+  async function projects() {
+    return all<Project>(`/workspaces/${(await user()).activeWorkspace}/projects?archived=false`);
+  }
 
-  const tasks = memoSuccesses(async (projectId) =>
-    all<Task>(`/workspaces/${(await user()).activeWorkspace}/projects/${projectId}/tasks`),
-  );
+  async function tasks(projectId: string) {
+    return all<Task>(`/workspaces/${(await user()).activeWorkspace}/projects/${projectId}/tasks`);
+  }
 
-  async function resolveProject(project: string, client?: string) {
-    let list = await projects();
+  // Projects and tasks change in Clockify while the server runs, so they are never kept between
+  // tool calls: each call loads them once, however many of its entries need them.
+  function lookups() {
+    return { projects: memoSuccesses(projects), tasks: memoSuccesses(tasks) };
+  }
+
+  function resolveProject(list: Project[], project: string, client?: string) {
     const byId = list.find((p) => p.id === project.trim());
     if (byId) return byId;
     if (client) {
@@ -170,11 +175,12 @@ export function clockify({
       ? await entriesAround(u, tz, day(dates[0], -1).toString(), dates[dates.length - 1])
       : [];
     const outcomes: LoggedTime[] = [];
+    const current = lookups();
     for (const entry of entries) {
       try {
-        const project = await resolveProject(entry.project, entry.client);
+        const project = resolveProject(await current.projects(), entry.project, entry.client);
         const taskId = entry.task
-          ? pick("task", entry.task, await tasks(project.id)).id
+          ? pick("task", entry.task, await current.tasks(project.id)).id
           : undefined;
         const { start, end, hours } = interval(entry.date, entry.start, entry.end, tz);
         if (!entry.allowOverlap) {
@@ -221,13 +227,16 @@ export function clockify({
     const u = await user();
     const tz = timeZone(u);
     const outcomes: UpdatedTime[] = [];
+    const current = lookups();
     for (const change of changes) {
       try {
         if (change.client && !change.project)
           throw new Error("A client alone does not change the entry: pass project too.");
         const path = `/workspaces/${u.activeWorkspace}/time-entries/${encodeURIComponent(change.id)}`;
         const e = await api<StoredEntry>(`${path}?hydrated=true`);
-        const project = change.project ? await resolveProject(change.project, change.client) : null;
+        const project = change.project
+          ? resolveProject(await current.projects(), change.project, change.client)
+          : null;
         const projectId = project?.id ?? e.projectId ?? undefined;
         // A task belongs to one project, so moving the entry drops the task it had.
         let taskId = project && project.id !== e.projectId ? undefined : (e.taskId ?? undefined);
@@ -236,7 +245,7 @@ export function clockify({
             throw new Error(
               `The entry has no project, so task "${change.task}" needs one: pass project.`,
             );
-          taskId = pick("task", change.task, await tasks(projectId)).id;
+          taskId = pick("task", change.task, await current.tasks(projectId)).id;
         }
         let { start, end } = e.timeInterval;
         if (change.date || change.start || change.end) {

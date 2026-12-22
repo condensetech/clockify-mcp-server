@@ -20,6 +20,9 @@ const TASKS: Record<string, unknown[]> = {
 type Call = { method: string; path: string; query: URLSearchParams; body?: unknown };
 let calls: Call[] = [];
 let user: object = USER;
+// What Clockify holds now: a test changes these between tool calls, as someone would in its UI.
+let projects = PROJECTS;
+let projectTasks = TASKS;
 let timeEntries: unknown[] = [];
 let nextId = 1;
 
@@ -51,14 +54,14 @@ function inShiftedWindow(entries: unknown[], query: URLSearchParams) {
 
 function clockify(method: string, path: string, query: URLSearchParams, body: unknown) {
   if (method === "GET" && path === "/user") return json(user);
-  if (method === "GET" && path === "/workspaces/ws1/projects") return paged(PROJECTS, query);
+  if (method === "GET" && path === "/workspaces/ws1/projects") return paged(projects, query);
   const tasks = path.match(/^\/workspaces\/ws1\/projects\/(\w+)\/tasks$/);
-  if (method === "GET" && tasks) return paged(TASKS[tasks[1]] ?? [], query);
+  if (method === "GET" && tasks) return paged(projectTasks[tasks[1]] ?? [], query);
   if (method === "POST" && path === "/workspaces/ws1/time-entries") {
     const { start, end, projectId, description } = body as Record<string, string>;
     if (description === "reject") return new Response("project is archived", { status: 400 });
     const id = `te${nextId++}`;
-    const project = PROJECTS.find((p) => p.id === projectId);
+    const project = projects.find((p) => p.id === projectId);
     // The fake's projects all default to non-billable.
     const { billable = false } = body as { billable?: boolean };
     timeEntries.push(entry(id, start, end, { projectId, project, billable }));
@@ -109,6 +112,8 @@ async function connect(apiKey: string | undefined, readOnly = false) {
 beforeEach(async () => {
   calls = [];
   user = USER;
+  projects = PROJECTS;
+  projectTasks = TASKS;
   timeEntries = [];
   nextId = 1;
   await connect("test-key");
@@ -784,4 +789,53 @@ test("log_time refuses to guess a time zone the profile does not have", async ()
   expect(r.isError).toBe(true);
   expect(text(r)).toContain("No time zone on your Clockify profile");
   expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+});
+
+const names = (r: Awaited<ReturnType<typeof call>>) =>
+  (r.structuredContent as { projects: { name: string }[] }).projects.map((p) => p.name);
+
+test("list_projects shows what changed in Clockify since the last call", async () => {
+  await call("list_projects");
+  projects = [...PROJECTS.filter((p) => p.id !== "p1"), { id: "p5", name: "OpenErga" }];
+
+  const listed = names(await call("list_projects"));
+  expect(listed).toContain("OpenErga");
+  expect(listed).not.toContain("Acme");
+});
+
+test("log_time picks a project created since the last call over an older partial match", async () => {
+  projects = [...PROJECTS, { id: "p5", name: "OpenErga" }];
+  await call("log_time", { entries: [{ ...valid, project: "erga" }] });
+  projects = [...projects, { id: "p6", name: "Erga" }];
+
+  const r = await call("log_time", {
+    entries: [{ ...valid, project: "erga", date: "2026-08-19" }],
+  });
+  expect(r.structuredContent).toMatchObject({ created: [{ project: "Erga" }], failed: [] });
+});
+
+test("log_time and update_time_entries find a task created since the last call", async () => {
+  await call("log_time", { entries: [{ ...valid, task: "design" }] });
+  projectTasks = { p1: [...TASKS.p1, { id: "t2", name: "Review" }] };
+
+  const logged = await call("log_time", {
+    entries: [{ ...valid, date: "2026-08-19", task: "review" }],
+  });
+  expect(logged.structuredContent).toMatchObject({ failed: [] });
+
+  projectTasks = { p1: [...projectTasks.p1, { id: "t3", name: "Deploy" }] };
+  const updated = await call("update_time_entries", { entries: [{ id: "te1", task: "deploy" }] });
+  expect(updated.structuredContent).toMatchObject({ failed: [] });
+});
+
+test("log_time loads projects and tasks once per call, however many entries name them", async () => {
+  await call("log_time", {
+    entries: [
+      { ...valid, task: "design" },
+      { ...valid, task: "design", date: "2026-08-19" },
+    ],
+  });
+  const firstPages = calls.filter((c) => c.query.get("page") === "1").map((c) => c.path);
+  expect(firstPages.filter((p) => p.endsWith("/projects"))).toHaveLength(1);
+  expect(firstPages.filter((p) => p.endsWith("/tasks"))).toHaveLength(1);
 });
