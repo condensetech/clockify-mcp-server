@@ -24,10 +24,10 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@modelcontextprotocol/client": "^2.6.0",
-    "@types/bun": "^1.4.5",
-    "commit-and-tag-version": "^13.6.0",
+    "@types/bun": "^1.5.0",
+    "commit-and-tag-version": "^13.6.3",
     "lefthook": "^2.3.3",
     "typescript": "^7.1.2"
   },
